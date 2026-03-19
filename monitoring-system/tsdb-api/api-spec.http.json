@@ -1,0 +1,452 @@
+###############################################################################
+# Time-Series Database API - HTTP Test Specification
+###############################################################################
+# Usage: Open this file in VS Code with REST Client extension or JetBrains IDEs
+# Base URL: http://localhost:8000
+###############################################################################
+
+@baseUrl = http://localhost:8000
+@contentType = application/json
+
+###############################################################################
+# HEALTH & METADATA
+###############################################################################
+
+### Health Check
+GET {{baseUrl}}/api/v1/health
+Accept: {{contentType}}
+
+### Get Engine Statistics
+GET {{baseUrl}}/api/v1/stats
+Accept: {{contentType}}
+
+### List All Hosts
+GET {{baseUrl}}/api/v1/meta/hosts
+Accept: {{contentType}}
+
+### List All Categories
+GET {{baseUrl}}/api/v1/meta/categories
+Accept: {{contentType}}
+
+###############################################################################
+# INGESTION - SINGLE POINT
+###############################################################################
+
+### Insert Single Metric Point (Basic)
+POST {{baseUrl}}/api/v1/ingest/metrics
+Content-Type: {{contentType}}
+
+{
+    "hostname": "server-1",
+    "category": "system",
+    "timestamp": 1735689600,
+    "metrics": {
+        "cpu": 0.75,
+        "memory": 62.3,
+        "disk": 0.81
+    }
+}
+
+### Insert Single Metric Point with Tags
+POST {{baseUrl}}/api/v1/ingest/metrics
+Content-Type: {{contentType}}
+
+{
+    "hostname": "server-2",
+    "category": "application",
+    "timestamp": 1735689660,
+    "metrics": {
+        "latency": 120.5,
+        "throughput": 3000,
+        "error_rate": 0.02
+    },
+    "tags": {
+        "environment": "production",
+        "region": "us-east-1"
+    }
+}
+
+### Insert Database Metrics
+POST {{baseUrl}}/api/v1/ingest/metrics
+Content-Type: {{contentType}}
+
+{
+    "hostname": "db-primary",
+    "category": "database",
+    "timestamp": 1735689700,
+    "metrics": {
+        "connections": 150,
+        "queries_per_sec": 5420,
+        "replication_lag": 0.05
+    }
+}
+
+### Insert Network Metrics
+POST {{baseUrl}}/api/v1/ingest/metrics
+Content-Type: {{contentType}}
+
+{
+    "hostname": "gateway-1",
+    "category": "network",
+    "timestamp": 1735689720,
+    "metrics": {
+        "bandwidth_in": 850.5,
+        "bandwidth_out": 420.3,
+        "packet_loss": 0.001
+    }
+}
+
+### Insert with Overwrite (update existing point)
+POST {{baseUrl}}/api/v1/ingest/metrics?overwrite=true
+Content-Type: {{contentType}}
+
+{
+    "hostname": "server-1",
+    "category": "system",
+    "timestamp": 1735689600,
+    "metrics": {
+        "cpu": 0.85,
+        "memory": 70.5,
+        "disk": 0.81
+    }
+}
+
+### Insert with Reject Policy (fails if duplicate exists)
+POST {{baseUrl}}/api/v1/ingest/metrics?overwrite=false
+Content-Type: {{contentType}}
+
+{
+    "hostname": "server-1",
+    "category": "system",
+    "timestamp": 1735689600,
+    "metrics": {
+        "cpu": 0.90,
+        "memory": 80.0
+    }
+}
+
+###############################################################################
+# INGESTION - BATCH
+###############################################################################
+
+### Insert Batch of Metrics
+POST {{baseUrl}}/api/v1/ingest/batch
+Content-Type: {{contentType}}
+
+{
+    "points": [
+        {
+            "hostname": "server-1",
+            "category": "system",
+            "timestamp": 1735689800,
+            "metrics": {
+                "cpu": 0.45,
+                "memory": 55.2
+            }
+        },
+        {
+            "hostname": "server-2",
+            "category": "application",
+            "timestamp": 1735689800,
+            "metrics": {
+                "latency": 95.3,
+                "throughput": 4500
+            }
+        },
+        {
+            "hostname": "server-1",
+            "category": "system",
+            "timestamp": 1735689860,
+            "metrics": {
+                "cpu": 0.52,
+                "memory": 58.7
+            }
+        }
+    ]
+}
+
+### Insert Large Batch (simulate time series)
+POST {{baseUrl}}/api/v1/ingest/batch
+Content-Type: {{contentType}}
+
+{
+    "points": [
+        {"hostname": "web-1", "category": "system", "timestamp": 1735690000, "metrics": {"cpu": 0.25, "memory": 40.0}},
+        {"hostname": "web-1", "category": "system", "timestamp": 1735690060, "metrics": {"cpu": 0.30, "memory": 42.5}},
+        {"hostname": "web-1", "category": "system", "timestamp": 1735690120, "metrics": {"cpu": 0.28, "memory": 41.8}},
+        {"hostname": "web-1", "category": "system", "timestamp": 1735690180, "metrics": {"cpu": 0.35, "memory": 45.2}},
+        {"hostname": "web-1", "category": "system", "timestamp": 1735690240, "metrics": {"cpu": 0.42, "memory": 48.0}},
+        {"hostname": "web-2", "category": "system", "timestamp": 1735690000, "metrics": {"cpu": 0.20, "memory": 38.5}},
+        {"hostname": "web-2", "category": "system", "timestamp": 1735690060, "metrics": {"cpu": 0.22, "memory": 39.0}},
+        {"hostname": "web-2", "category": "system", "timestamp": 1735690120, "metrics": {"cpu": 0.25, "memory": 40.2}},
+        {"hostname": "web-2", "category": "system", "timestamp": 1735690180, "metrics": {"cpu": 0.28, "memory": 41.5}},
+        {"hostname": "web-2", "category": "system", "timestamp": 1735690240, "metrics": {"cpu": 0.30, "memory": 42.0}}
+    ]
+}
+
+### Batch Insert with Stop on Error
+POST {{baseUrl}}/api/v1/ingest/batch?stop_on_error=true
+Content-Type: {{contentType}}
+
+{
+    "points": [
+        {
+            "hostname": "valid-server",
+            "category": "system",
+            "timestamp": 1735690300,
+            "metrics": {"cpu": 0.5}
+        },
+        {
+            "hostname": "",
+            "category": "system",
+            "timestamp": 1735690360,
+            "metrics": {"cpu": 0.5}
+        },
+        {
+            "hostname": "another-valid",
+            "category": "system",
+            "timestamp": 1735690420,
+            "metrics": {"cpu": 0.5}
+        }
+    ]
+}
+
+###############################################################################
+# QUERY - LATEST
+###############################################################################
+
+### Get Latest Metrics (O(1) operation)
+GET {{baseUrl}}/api/v1/query/latest
+Accept: {{contentType}}
+
+###############################################################################
+# QUERY - BY CATEGORY
+###############################################################################
+
+### Query by Category (Basic)
+GET {{baseUrl}}/api/v1/query/category/system
+Accept: {{contentType}}
+
+### Query by Category with Time Range
+GET {{baseUrl}}/api/v1/query/category/system?start=1735689600&end=1735690300
+Accept: {{contentType}}
+
+### Query by Category with Host Filter
+GET {{baseUrl}}/api/v1/query/category/system?hostname=server-1
+Accept: {{contentType}}
+
+### Query by Category with Pagination
+GET {{baseUrl}}/api/v1/query/category/system?limit=5&offset=0
+Accept: {{contentType}}
+
+### Query by Category with Field Projection
+GET {{baseUrl}}/api/v1/query/category/system?fields=cpu,memory
+Accept: {{contentType}}
+
+### Query by Category with Aggregation (Mean)
+GET {{baseUrl}}/api/v1/query/category/system?agg=mean
+Accept: {{contentType}}
+
+### Query by Category with Aggregation (Max)
+GET {{baseUrl}}/api/v1/query/category/system?agg=max
+Accept: {{contentType}}
+
+### Query by Category with Aggregation (Min)
+GET {{baseUrl}}/api/v1/query/category/system?agg=min
+Accept: {{contentType}}
+
+### Query by Category with Aggregation (Sum)
+GET {{baseUrl}}/api/v1/query/category/system?agg=sum
+Accept: {{contentType}}
+
+### Query by Category with Downsampling (60 second windows)
+GET {{baseUrl}}/api/v1/query/category/system?step=60
+Accept: {{contentType}}
+
+### Query by Category with All Options
+GET {{baseUrl}}/api/v1/query/category/system?start=1735689600&end=1735691000&hostname=server-1&fields=cpu,memory&limit=10&offset=0
+Accept: {{contentType}}
+
+### Query Application Category
+GET {{baseUrl}}/api/v1/query/category/application
+Accept: {{contentType}}
+
+### Query Database Category
+GET {{baseUrl}}/api/v1/query/category/database
+Accept: {{contentType}}
+
+###############################################################################
+# QUERY - BY HOST
+###############################################################################
+
+### Query by Host (Basic)
+GET {{baseUrl}}/api/v1/query/host/server-1
+Accept: {{contentType}}
+
+### Query by Host with Time Range
+GET {{baseUrl}}/api/v1/query/host/server-1?start=1735689600&end=1735690300
+Accept: {{contentType}}
+
+### Query by Host with Category Filter
+GET {{baseUrl}}/api/v1/query/host/server-1?category=system
+Accept: {{contentType}}
+
+### Query by Host with Pagination
+GET {{baseUrl}}/api/v1/query/host/server-1?limit=5&offset=0
+Accept: {{contentType}}
+
+### Query by Host with Field Projection
+GET {{baseUrl}}/api/v1/query/host/server-1?fields=cpu
+Accept: {{contentType}}
+
+### Query by Host with Aggregation
+GET {{baseUrl}}/api/v1/query/host/server-1?agg=mean&fields=cpu,memory
+Accept: {{contentType}}
+
+### Query by Host with Downsampling
+GET {{baseUrl}}/api/v1/query/host/server-1?step=60
+Accept: {{contentType}}
+
+### Query Web Server Host
+GET {{baseUrl}}/api/v1/query/host/web-1
+Accept: {{contentType}}
+
+###############################################################################
+# QUERY - BY TIME RANGE
+###############################################################################
+
+### Query by Time Range (Basic)
+GET {{baseUrl}}/api/v1/query/range?start=1735689600&end=1735691000
+Accept: {{contentType}}
+
+### Query by Time Range with Host Filter
+GET {{baseUrl}}/api/v1/query/range?start=1735689600&end=1735691000&hostname=server-1
+Accept: {{contentType}}
+
+### Query by Time Range with Category Filter
+GET {{baseUrl}}/api/v1/query/range?start=1735689600&end=1735691000&category=system
+Accept: {{contentType}}
+
+### Query by Time Range with Pagination
+GET {{baseUrl}}/api/v1/query/range?start=1735689600&end=1735691000&limit=10&offset=0
+Accept: {{contentType}}
+
+### Query by Time Range with Field Projection
+GET {{baseUrl}}/api/v1/query/range?start=1735689600&end=1735691000&fields=cpu,memory
+Accept: {{contentType}}
+
+### Query by Time Range with Aggregation
+GET {{baseUrl}}/api/v1/query/range?start=1735689600&end=1735691000&agg=mean
+Accept: {{contentType}}
+
+### Query by Time Range with Downsampling
+GET {{baseUrl}}/api/v1/query/range?start=1735689600&end=1735691000&step=120
+Accept: {{contentType}}
+
+### Query by Time Range with All Filters
+GET {{baseUrl}}/api/v1/query/range?start=1735689600&end=1735691000&hostname=server-1&category=system&fields=cpu,memory&limit=20&agg=mean
+Accept: {{contentType}}
+
+###############################################################################
+# DELETE OPERATIONS
+###############################################################################
+
+### Delete All Data for a Host
+DELETE {{baseUrl}}/api/v1/data/host/server-1
+Accept: {{contentType}}
+
+### Delete All Data for a Category
+DELETE {{baseUrl}}/api/v1/data/category/system
+Accept: {{contentType}}
+
+### Clear All Data
+DELETE {{baseUrl}}/api/v1/data/all
+Accept: {{contentType}}
+
+###############################################################################
+# API DOCUMENTATION
+###############################################################################
+
+### OpenAPI Documentation (Swagger UI)
+GET {{baseUrl}}/docs
+
+### ReDoc Documentation
+GET {{baseUrl}}/redoc
+
+### OpenAPI JSON Schema
+GET {{baseUrl}}/openapi.json
+
+###############################################################################
+# EXAMPLE WORKFLOWS
+###############################################################################
+
+### Workflow 1: Complete Lifecycle
+# 1. Insert data
+# 2. Query it
+# 3. Check stats
+# 4. Delete it
+
+# Step 1: Insert test data
+POST {{baseUrl}}/api/v1/ingest/batch
+Content-Type: {{contentType}}
+
+{
+    "points": [
+        {"hostname": "test-server", "category": "test", "timestamp": 1735691000, "metrics": {"value": 100}},
+        {"hostname": "test-server", "category": "test", "timestamp": 1735691060, "metrics": {"value": 110}},
+        {"hostname": "test-server", "category": "test", "timestamp": 1735691120, "metrics": {"value": 120}}
+    ]
+}
+
+###
+
+# Step 2: Query the data
+GET {{baseUrl}}/api/v1/query/category/test
+Accept: {{contentType}}
+
+###
+
+# Step 3: Check statistics
+GET {{baseUrl}}/api/v1/stats
+Accept: {{contentType}}
+
+###
+
+# Step 4: Clean up
+DELETE {{baseUrl}}/api/v1/data/category/test
+Accept: {{contentType}}
+
+###
+
+### Workflow 2: Performance Test
+# Insert multiple points and measure query performance
+
+POST {{baseUrl}}/api/v1/ingest/batch
+Content-Type: {{contentType}}
+
+{
+    "points": [
+        {"hostname": "perf-1", "category": "perf", "timestamp": 1735692000, "metrics": {"cpu": 0.1, "mem": 10}},
+        {"hostname": "perf-1", "category": "perf", "timestamp": 1735692060, "metrics": {"cpu": 0.2, "mem": 20}},
+        {"hostname": "perf-1", "category": "perf", "timestamp": 1735692120, "metrics": {"cpu": 0.3, "mem": 30}},
+        {"hostname": "perf-1", "category": "perf", "timestamp": 1735692180, "metrics": {"cpu": 0.4, "mem": 40}},
+        {"hostname": "perf-1", "category": "perf", "timestamp": 1735692240, "metrics": {"cpu": 0.5, "mem": 50}},
+        {"hostname": "perf-2", "category": "perf", "timestamp": 1735692000, "metrics": {"cpu": 0.15, "mem": 15}},
+        {"hostname": "perf-2", "category": "perf", "timestamp": 1735692060, "metrics": {"cpu": 0.25, "mem": 25}},
+        {"hostname": "perf-2", "category": "perf", "timestamp": 1735692120, "metrics": {"cpu": 0.35, "mem": 35}},
+        {"hostname": "perf-2", "category": "perf", "timestamp": 1735692180, "metrics": {"cpu": 0.45, "mem": 45}},
+        {"hostname": "perf-2", "category": "perf", "timestamp": 1735692240, "metrics": {"cpu": 0.55, "mem": 55}}
+    ]
+}
+
+###
+
+GET {{baseUrl}}/api/v1/query/category/perf?agg=mean&fields=cpu,mem
+Accept: {{contentType}}
+
+###
+
+DELETE {{baseUrl}}/api/v1/data/category/perf
+Accept: {{contentType}}
+
+###

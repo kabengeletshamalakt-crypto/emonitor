@@ -1,0 +1,19 @@
+POST /ingest/metrics
+{
+  "hostname": "server-1",
+  "category": "system",
+  "timestamp": 1735689600,
+  "metrics": {
+    "cpu": 0.75,
+    "memory": 62.3
+  }
+}
+
+Response 200:
+{
+  "status": "accepted",
+  "message_id": "a1b2c3d4e5f6g7h8i9j0k1l2m3n4o5p6",
+  "routing_key": "metrics.server-1.system",
+  "ingest_timestamp": 1735689601,
+  "request_id": "1735689601000-abc123def"
+}

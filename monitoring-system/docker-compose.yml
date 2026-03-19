@@ -1,0 +1,201 @@
+version: '3.8'
+
+# =============================================================================
+# MONITORING SYSTEM - DOCKER COMPOSE
+# =============================================================================
+# Architecture:
+#   Agent -> HTTP Listener -> RabbitMQ -> Consumer-Store -> TSDB-Write
+#                                                     -> Replication -> Consumer-Replicate -> TSDB-Read
+#                                                                                               -> Dashboard
+
+services:
+  # ===========================================================================
+  # MESSAGE BROKER
+  # ===========================================================================
+  rabbitmq:
+    image: rabbitmq:3.12-management
+    container_name: monitoring-rabbitmq
+    ports:
+      - "5672:5672"   # AMQP
+      - "15672:15672"  # Management UI
+    environment:
+      RABBITMQ_DEFAULT_USER: guest
+      RABBITMQ_DEFAULT_PASS: guest
+    volumes:
+      - rabbitmq_data:/var/lib/rabbitmq
+    healthcheck:
+      test: ["CMD", "rabbitmqctl", "status"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+    networks:
+      - monitoring-net
+
+  # ===========================================================================
+  # TSDB WRITE (Primary)
+  # ===========================================================================
+  tsdb-write:
+    build:
+      context: ./tsdb
+      dockerfile: Dockerfile
+    container_name: monitoring-tsdb-write
+    ports:
+      - "8000:8000"
+    environment:
+      - SERVER_PORT=8000
+      - MAX_POINTS=2000000
+      - TTL_SECONDS=86400
+      - RABBITMQ_URL=amqp://guest:guest@rabbitmq:5672
+      - REPLICATION_ENABLED=true
+      - REPLICATION_EXCHANGE=replication.exchange
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/api/v1/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+    networks:
+      - monitoring-net
+    volumes:
+      - tsdb_write_data:/data
+
+  # ===========================================================================
+  # TSDB READ (Clone)
+  # ===========================================================================
+  tsdb-read:
+    build:
+      context: ./tsdb
+      dockerfile: Dockerfile
+    container_name: monitoring-tsdb-read
+    ports:
+      - "8001:8000"
+    environment:
+      - SERVER_PORT=8000
+      - MAX_POINTS=1000000
+      - TTL_SECONDS=86400
+      - READ_ONLY=true
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/api/v1/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+    networks:
+      - monitoring-net
+    volumes:
+      - tsdb_read_data:/data
+
+  # ===========================================================================
+  # HTTP LISTENER (Producer)
+  # ===========================================================================
+  http-listener:
+    build:
+      context: ./http-listener
+      dockerfile: Dockerfile
+    container_name: monitoring-http-listener
+    ports:
+      - "3000:3000"
+    environment:
+      - SERVER_PORT=3000
+      - RABBITMQ_URL=amqp://guest:guest@rabbitmq:5672
+      - RABBITMQ_EXCHANGE=metrics.exchange
+      - RABBITMQ_QUEUE=metrics.queue
+      - BACKPRESSURE_WARNING_THRESHOLD=1000
+      - BACKPRESSURE_REJECT_THRESHOLD=10000
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
+    networks:
+      - monitoring-net
+
+  # ===========================================================================
+  # CONSUMER-STORE (Write Path)
+  # ===========================================================================
+  consumer-store:
+    build:
+      context: ./consumer-store
+      dockerfile: Dockerfile
+    container_name: monitoring-consumer-store
+    environment:
+      - RABBITMQ_URL=amqp://guest:guest@rabbitmq:5672
+      - RABBITMQ_QUEUE=metrics.queue
+      - TSDB_URL=http://tsdb-write:8000
+      - BATCH_MAX_SIZE=100
+      - BATCH_FLUSH_INTERVAL_MS=50
+      - DLQ_ENABLED=true
+    depends_on:
+      - rabbitmq
+      - tsdb-write
+    networks:
+      - monitoring-net
+
+  # ===========================================================================
+  # CONSUMER-REPLICATE (CQRS Read Model Builder)
+  # ===========================================================================
+  consumer-replicate:
+    build:
+      context: ./consumer-replicate
+      dockerfile: Dockerfile
+    container_name: monitoring-consumer-replicate
+    environment:
+      - RABBITMQ_URL=amqp://guest:guest@rabbitmq:5672
+      - REPLICATION_QUEUE=replication.queue
+      - TSDB_READ_URL=http://tsdb-read:8000
+      - BATCH_SIZE=100
+    depends_on:
+      - rabbitmq
+      - tsdb-read
+      - tsdb-write
+    networks:
+      - monitoring-net
+
+  # ===========================================================================
+  # DASHBOARD (Streamlit)
+  # ===========================================================================
+  dashboard:
+    build:
+      context: ./dashboard
+      dockerfile: Dockerfile
+    container_name: monitoring-dashboard
+    ports:
+      - "8501:8501"
+    environment:
+      - TSDB_READ_URL=http://tsdb-read:8000
+      - REFRESH_INTERVAL=5
+    depends_on:
+      - tsdb-read
+    networks:
+      - monitoring-net
+
+  # ===========================================================================
+  # METRIC AGENT (Python)
+  # ===========================================================================
+  agent:
+    build:
+      context: ./agents
+      dockerfile: Dockerfile.agent
+    container_name: monitoring-agent
+    environment:
+      - HTTP_URL=http://http-listener:3000
+      - COLLECTION_INTERVAL=5
+      - HOSTNAME=docker-host
+    depends_on:
+      - http-listener
+    networks:
+      - monitoring-net
+
+# =============================================================================
+# NETWORKS
+# =============================================================================
+networks:
+  monitoring-net:
+    driver: bridge
+
+# =============================================================================
+# VOLUMES
+# =============================================================================
+volumes:
+  rabbitmq_data:
+  tsdb_write_data:
+  tsdb_read_data:

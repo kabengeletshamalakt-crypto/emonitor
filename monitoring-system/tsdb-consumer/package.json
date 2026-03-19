@@ -1,0 +1,42 @@
+{
+    "name": "tsdb-consumer",
+    "version": "1.0.0",
+    "description": "RabbitMQ Consumer for TSDB with micro-batching, circuit breaker, and DLQ support",
+    "main": "dist/index.js",
+    "types": "dist/index.d.ts",
+    "scripts": {
+      "start": "node dist/index.js",
+      "dev": "ts-node src/index.ts",
+      "build": "tsc",
+      "test": "jest",
+      "lint": "eslint src/**/*.ts",
+      "clean": "rm -rf dist"
+    },
+    "keywords": [
+      "rabbitmq",
+      "consumer",
+      "time-series",
+      "metrics",
+      "batching",
+      "circuit-breaker",
+      "dlq"
+    ],
+    "author": "",
+    "license": "MIT",
+    "dependencies": {
+      "amqplib": "^0.10.3"
+    },
+    "devDependencies": {
+      "@types/amqplib": "^0.10.5",
+      "@types/node": "^20.10.0",
+      "typescript": "^5.3.0",
+      "ts-node": "^10.9.2",
+      "@types/jest": "^29.5.0",
+      "jest": "^29.7.0",
+      "ts-jest": "^29.1.0"
+    },
+    "engines": {
+      "node": ">=18.0.0"
+    }
+  }
+  
